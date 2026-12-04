@@ -1,0 +1,54 @@
+name: GH Variable Access Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # Point gh at GHE instead of github.com (strips https://)
+      GH_HOST: ${{ github.server_url != 'https://github.com' && github.server_url || '' }}
+    steps:
+      - name: Show context
+        run: |
+          echo "server_url : ${{ github.server_url }}"
+          echo "api_url    : ${{ github.api_url }}"
+          echo "repository : ${{ github.repository }}"
+          GH_HOST="${GH_HOST#https://}"; echo "GH_HOST    : ${GH_HOST:-<default github.com>}"
+          gh --version
+
+      - name: Auth status
+        run: |
+          export GH_HOST="${GH_HOST#https://}"
+          gh auth status || true
+
+      - name: List environment variables (read test)
+        run: |
+          export GH_HOST="${GH_HOST#https://}"
+          gh variable list --env production --repo "${{ github.repository }}"
+
+      - name: Set environment variable (write test)
+        run: |
+          export GH_HOST="${GH_HOST#https://}"
+          gh variable set GH_TOKEN_TEST \
+            --env production \
+            --body "ok-$(date +%s)" \
+            --repo "${{ github.repository }}"
+
+      - name: Read it back
+        run: |
+          export GH_HOST="${GH_HOST#https://}"
+          gh variable get GH_TOKEN_TEST --env production --repo "${{ github.repository }}"
+
+      - name: Cleanup
+        if: always()
+        run: |
+          export GH_HOST="${GH_HOST#https://}"
+          gh variable delete GH_TOKEN_TEST --env production --repo "${{ github.repository }}" || true
